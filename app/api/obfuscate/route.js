@@ -31,6 +31,11 @@ const JOB_TTL_MS = 9 * 60 * 1000; // job เก่าเกิน 9 นาที
 // output ไว้ใน KV ตรงๆ (เหมือนเดิมทุกประการสำหรับสคริปต์ขนาดปกติ) หรือฝากไว้ที่ Vercel Blob แล้วส่งแค่
 // ลิงก์ดาวน์โหลดกลับไป (เพราะ KV และ response ของ Vercel Function มีเพดานขนาดเพียงไม่กี่ MB)
 const INLINE_LIMIT = 3 * 1024 * 1024; // 3MB
+// สโตร์ private ตัวใหม่ถูกสร้างด้วย Custom Environment Variable Prefix เป็น FLEXOBF (ไม่ใช่ BLOB
+// เฉยๆ) เพื่อไม่ชนกับสโตร์ public เดิมที่ผูกกับโปรเจกต์อยู่แล้ว เลยต้องระบุ storeId ให้ชัดในทุกเรียก
+// แทนที่จะปล่อยให้ @vercel/blob เดาเอาจาก process.env.BLOB_STORE_ID (ซึ่งจะไปชี้ผิดที่สโตร์ public)
+// ใช้ OIDC (ไม่ต้องมี static read-write token เลย — ปลอดภัยกว่า, Vercel แนะนำเป็นค่าเริ่มต้น)
+const BLOB_STORE_ID = process.env.FLEXOBF_STORE_ID;
 
 export async function POST(req){
   const u = await getUser(); if(!u) return NextResponse.json({ error:'not_authenticated' }, { status:401 });
@@ -57,9 +62,9 @@ export async function POST(req){
       }else{
         // ใหญ่เกิน KV ไหว — อัปโหลดเป็นไฟล์ไปที่ Vercel Blob (private) แล้วออก signed URL ให้ client
         // ดาวน์โหลดตรงจาก blob ได้เลย ไม่ต้องยัดเนื้อไฟล์ทั้งหมดผ่าน response ของ function นี้อีกที
-        const blob = await put(`obf/${jobId}.lua`, full, { access:'private', addRandomSuffix:true, contentType:'text/x-lua' });
+        const blob = await put(`obf/${jobId}.lua`, full, { access:'private', addRandomSuffix:true, contentType:'text/x-lua', storeId: BLOB_STORE_ID });
         const validUntil = Date.now() + 30 * 60 * 1000; // ลิงก์ดาวน์โหลดหมดอายุใน 30 นาที
-        const token = await issueSignedToken({ pathname: blob.pathname, operations:['get'], validUntil });
+        const token = await issueSignedToken({ pathname: blob.pathname, operations:['get'], validUntil, storeId: BLOB_STORE_ID });
         const { presignedUrl } = await presignUrl(token, { pathname: blob.pathname, operation:'get', validUntil });
         await saveObfJob(jobId, { status:'done', uid:u.id, downloadUrl: presignedUrl, outputLength: full.length, createdAt:Date.now() });
       }
