@@ -9,9 +9,9 @@ import { obfuscate, LuaSyntaxError, BuildFlagError } from '@/lib/obf/pipeline';
 // สคริปต์ที่ output ใหญ่เกิน INLINE_LIMIT จะได้ error ชัดเจนแทนที่จะพังแบบงงๆ (ดู catch ใน after() ด้านล่าง)
 import { put, issueSignedToken, presignUrl } from '@vercel/blob';
 export const dynamic = 'force-dynamic';
-// Hobby: max duration ที่ตั้งได้คือ 300s (เท่ากับ default อยู่แล้ว) · Pro/Ent (เปิด Fluid compute):
-// ตั้งได้ถึง 800s ปกติ หรือ 1800s (extended, beta) — ถ้าสคริปต์ 700K+ ตัวอักษรยังไม่พอ ให้พิจารณาอัปเกรดแพลน
-export const maxDuration = 290;
+// Hobby: 300s คือเพดานสูงสุดที่ตั้งได้ (ตายตัว แก้โค้ดยังไงก็เกินไม่ได้) · Pro (เปิด Fluid compute):
+// ตั้งได้ถึง 800s ปกติ หรือ 1800s (extended, beta) — ถ้าสคริปต์ขนาดนี้ยังค้างบ่อย ทางแก้จริงคืออัปเกรดแพลน
+export const maxDuration = 300;
 // สตูดิโอ obfuscate (พอร์ตจากตัวโมดูล Python ที่ให้มา — พาร์เซอร์/คอมไพเลอร์/VM runtime generator
 // เป็น JS ล้วน ตรวจสอบผลลัพธ์แล้วว่าตรงกับต้นฉบับ Python 100% บน sample จริงที่รันผ่าน Luau จริง)
 const MAX_INPUT = 300000; // ผู้ใช้ทั่วไป: จำกัด 300,000 ตัวอักษร (กันอินพุตใหญ่เกินไปทำให้ serverless function ช้า/timeout) · แอดมิน: ไม่จำกัด
@@ -62,7 +62,9 @@ export async function POST(req){
       }else{
         // ใหญ่เกิน KV ไหว — อัปโหลดเป็นไฟล์ไปที่ Vercel Blob (private) แล้วออก signed URL ให้ client
         // ดาวน์โหลดตรงจาก blob ได้เลย ไม่ต้องยัดเนื้อไฟล์ทั้งหมดผ่าน response ของ function นี้อีกที
-        const blob = await put(`obf/${jobId}.lua`, full, { access:'private', addRandomSuffix:true, contentType:'text/x-lua', storeId: BLOB_STORE_ID });
+        // multipart:true ช่วยเร่งอัปโหลดไฟล์ใหญ่ (แบ่งเป็นหลายส่วน อัปโหลดพร้อมกัน) แทนที่จะส่งเป็น
+        // ก้อนเดียวต่อเนื่องซึ่งช้ากว่าสำหรับไฟล์ขนาดหลายสิบ MB แบบนี้
+        const blob = await put(`obf/${jobId}.lua`, full, { access:'private', addRandomSuffix:true, contentType:'text/x-lua', storeId: BLOB_STORE_ID, multipart:true });
         const validUntil = Date.now() + 30 * 60 * 1000; // ลิงก์ดาวน์โหลดหมดอายุใน 30 นาที
         const token = await issueSignedToken({ pathname: blob.pathname, operations:['get'], validUntil, storeId: BLOB_STORE_ID });
         const { presignedUrl } = await presignUrl(token, { pathname: blob.pathname, operation:'get', access:'private', validUntil });
