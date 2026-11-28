@@ -65,7 +65,7 @@ export async function POST(req){
         const blob = await put(`obf/${jobId}.lua`, full, { access:'private', addRandomSuffix:true, contentType:'text/x-lua', storeId: BLOB_STORE_ID });
         const validUntil = Date.now() + 30 * 60 * 1000; // ลิงก์ดาวน์โหลดหมดอายุใน 30 นาที
         const token = await issueSignedToken({ pathname: blob.pathname, operations:['get'], validUntil, storeId: BLOB_STORE_ID });
-        const { presignedUrl } = await presignUrl(token, { pathname: blob.pathname, operation:'get', validUntil });
+        const { presignedUrl } = await presignUrl(token, { pathname: blob.pathname, operation:'get', access:'private', validUntil });
         await saveObfJob(jobId, { status:'done', uid:u.id, downloadUrl: presignedUrl, outputLength: full.length, createdAt:Date.now() });
       }
     }catch(e){
