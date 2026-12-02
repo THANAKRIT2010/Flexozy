@@ -17,7 +17,11 @@ export default function ObfuscateStudio({ admin = false }){
   // สคริปต์ที่ output ใหญ่เกิน KV ไหว (ดู INLINE_LIMIT ฝั่ง server) จะได้ลิงก์ดาวน์โหลดจาก Vercel Blob
   // กลับมาแทนเนื้อไฟล์ตรงๆ — ตั้งใจไม่โหลดไฟล์ขนาดเป็นร้อย MB เข้ามาใน textarea เพราะจะทำให้แท็บค้าง/แครช
   const [downloadUrl, setDownloadUrl] = useState(''), [outLen, setOutLen] = useState(0);
+  const [dlBusy, setDlBusy] = useState(false), [dlErr, setDlErr] = useState('');
+  const FILE_NAME = 'Flexozy Obfuscate 2.1.0.lua';
   const gut = useRef(null);
+  const fileRef = useRef(null);
+  const [fileErr, setFileErr] = useState('');
 
   const lines = useMemo(() => (script ? script.split('\n').length : 0), [script]);
   const nums = useMemo(() => numbers(Math.min(Math.max(lines, 18), 5000)), [lines]);
@@ -50,7 +54,7 @@ export default function ObfuscateStudio({ admin = false }){
 
   async function run(){
     if(busy || !script.trim()) return;
-    setBusy(true); setErr(''); setOut(''); setDownloadUrl(''); setOutLen(0);
+    setBusy(true); setErr(''); setOut(''); setDownloadUrl(''); setOutLen(0); setDlErr('');
     try{
       const r = await fetch('/api/obfuscate', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ script }) });
       const d = await r.json().catch(() => null);
@@ -70,11 +74,43 @@ export default function ObfuscateStudio({ admin = false }){
     return () => window.removeEventListener('keydown', h);
   });
 
+  function onPickFile(e){
+    const file = e.target.files && e.target.files[0];
+    e.target.value = ''; // เคลียร์ไว้ เผื่อเลือกไฟล์เดิมซ้ำจะได้ trigger onChange อีกครั้ง
+    if (!file) return;
+    setFileErr('');
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || '');
+      setScript(admin ? text : text.slice(0, MAX_IN));
+      if (!admin && text.length > MAX_IN) setFileErr(`ไฟล์ยาวเกิน ${MAX_IN.toLocaleString()} ตัวอักษร ตัดส่วนเกินออกให้แล้ว`);
+    };
+    reader.onerror = () => setFileErr('อ่านไฟล์ไม่สำเร็จ ลองใหม่อีกครั้ง');
+    reader.readAsText(file);
+  }
+
   function copy(){ copyText(out); setCp(true); setTimeout(() => setCp(false), 1200); }
-  function download(){
-    if (downloadUrl) { window.open(downloadUrl, '_blank'); return; }
+  async function download(){
+    if (downloadUrl) {
+      // เดิมใช้ window.open(downloadUrl) ซึ่งแค่เปิดไฟล์ข้อความในแท็บใหม่ (เบราว์เซอร์แสดงเป็นข้อความ
+      // แทนที่จะดาวน์โหลด โดยเฉพาะไฟล์ใหญ่ขนาดนี้) — ดึงมาเป็น Blob ในเครื่องแล้วสั่ง save ให้ชัดเจนแทน
+      if (dlBusy) return;
+      setDlBusy(true); setDlErr('');
+      try{
+        const r = await fetch(downloadUrl);
+        if (!r.ok) throw new Error('http_' + r.status);
+        const blob = await r.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = FILE_NAME; a.click();
+        URL.revokeObjectURL(a.href);
+      }catch{
+        setDlErr('ดาวน์โหลดไม่สำเร็จ — ลิงก์อาจหมดอายุแล้ว (30 นาที) ลองกด Obfuscate ใหม่อีกครั้ง');
+      }
+      setDlBusy(false);
+      return;
+    }
     const blob = new Blob([out], { type:'text/plain' }), a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'obfuscated.lua'; a.click(); URL.revokeObjectURL(a.href);
+    a.href = URL.createObjectURL(blob); a.download = FILE_NAME; a.click(); URL.revokeObjectURL(a.href);
   }
 
   return (<div className="obz">
@@ -100,6 +136,8 @@ export default function ObfuscateStudio({ admin = false }){
             placeholder={'print("Hello World")'} spellCheck={false} wrap="off" aria-label="โค้ดต้นฉบับ"/>
         </div>
         <footer className="obz-foot">
+          <input type="file" ref={fileRef} onChange={onPickFile} accept=".lua,.txt,text/plain" style={{ display:'none' }} aria-hidden="true"/>
+          <button type="button" className="obz-ic" onClick={() => fileRef.current && fileRef.current.click()} title="แนบไฟล์" aria-label="แนบไฟล์"><Icon n="upload" size={15}/></button>
           <span className="obz-grow"/>
           <button type="button" className="obz-ic" onClick={() => setScript('')} disabled={!script} title="ล้าง" aria-label="ล้าง"><Icon n="trash" size={15}/></button>
         </footer>
@@ -110,10 +148,14 @@ export default function ObfuscateStudio({ admin = false }){
         <div className="obz-ed">
           {downloadUrl ? (
             // ไฟล์ใหญ่เกินกว่าจะโหลดเข้ามาแสดงในกล่องข้อความได้โดยไม่ทำให้แท็บค้าง — ให้ดาวน์โหลดแทน
-            <div className="obz-empty">
-              ผลลัพธ์มีขนาด {(outLen / (1024*1024)).toFixed(1)} MB ใหญ่เกินจะแสดงในนี้ได้<br/>
-              <button type="button" className="obz-go" style={{ marginTop:8 }} onClick={download}>ดาวน์โหลดไฟล์ผลลัพธ์</button><br/>
-              <small>ลิงก์ดาวน์โหลดจะหมดอายุใน 30 นาที</small>
+            // (เดิมอยู่ใน .obz-empty ซึ่งตั้ง pointer-events:none ไว้ ทำให้ปุ่มข้างในกดไม่ได้จริงๆ ทางเทคนิค)
+            <div className="obz-dl">
+              <div className="obz-dl-ic"><Icon n="download" size={22}/></div>
+              <div className="obz-dl-meta">ผลลัพธ์มีขนาด <b>{(outLen / (1024*1024)).toFixed(1)} MB</b><br/>ใหญ่เกินจะแสดงในกล่องข้อความได้</div>
+              <button type="button" className="obz-go" onClick={download} disabled={dlBusy}>
+                {dlBusy ? 'กำลังดาวน์โหลด…' : 'ดาวน์โหลดไฟล์ผลลัพธ์'}
+              </button>
+              {dlErr ? <div className="obz-dl-err">{dlErr}</div> : <div className="obz-dl-hint">ลิงก์ต้นทางจะหมดอายุใน 30 นาที</div>}
             </div>
           ) : (
             <textarea className="obz-ta obz-out" value={out} readOnly wrap="soft" spellCheck={false} aria-label="ผลลัพธ์"/>
@@ -124,11 +166,12 @@ export default function ObfuscateStudio({ admin = false }){
         <footer className="obz-foot">
           <span className="obz-grow"/>
           <button type="button" className="obz-ic" onClick={copy} disabled={!out} title={cp ? 'คัดลอกแล้ว' : 'คัดลอก'} aria-label="คัดลอก"><Icon n={cp ? 'check' : 'copy'} size={15}/></button>
-          <button type="button" className="obz-ic" onClick={download} disabled={!out && !downloadUrl} title="ดาวน์โหลด" aria-label="ดาวน์โหลด"><Icon n="download" size={15}/></button>
+          <button type="button" className="obz-ic" onClick={download} disabled={(!out && !downloadUrl) || dlBusy} title="ดาวน์โหลด" aria-label="ดาวน์โหลด"><Icon n="download" size={15}/></button>
         </footer>
       </section>
     </div>
 
+    {fileErr && <div className="obz-err" role="alert">{fileErr}</div>}
     {err && <div className="obz-err" role="alert">{err}</div>}
   </div>);
 }

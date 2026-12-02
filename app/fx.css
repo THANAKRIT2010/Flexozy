@@ -294,6 +294,13 @@ html{background:#070707!important}body{background:transparent!important;overflow
 
 .obz-err{padding:10px 14px;border-radius:10px;font-size:13px;color:#fda4af;background:rgba(244,63,94,.08);border:1px solid rgba(244,63,94,.28)}
 
+.obz-dl{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px}
+.obz-dl-ic{display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:#141414;border:1px solid #242424;color:#a1a1aa}
+.obz-dl-meta{color:#8a8a8a;font-size:12.5px;line-height:1.6}
+.obz-dl-meta b{color:#d4d4d8;font-weight:600}
+.obz-dl-hint{color:#555;font-size:11.5px}
+.obz-dl-err{color:#fda4af;font-size:12.5px;max-width:280px}
+
 @media(max-width:900px){
   .obz-deck{grid-template-columns:minmax(0,1fr)}
   .obz-ed{height:320px}
