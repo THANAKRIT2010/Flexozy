@@ -1,6 +1,7 @@
 import './globals.css';
 import './dash.css';
 import './fx.css';
+import './keypage.css';
 import RouteFx from '@/components/RouteFx';
 import OceanBg from '@/components/OceanBg';
 import ClickFx from '@/components/ClickFx';

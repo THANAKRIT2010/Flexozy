@@ -8,5 +8,5 @@ export async function GET(req){
   if(!r || r.t < now) M.set(ip, { n:1, t:now + 300000 });
   else if(++r.n > 20) return new Response('Too many requests', { status:429, headers:{ 'Retry-After':'300', 'Cache-Control':'no-store' } });
   if(M.size > 5000) M.clear();
-  return discordLogin();
+  return discordLogin(req);
 }

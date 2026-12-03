@@ -36,14 +36,14 @@ export default function AccountPage(){
       <a className="kp-back" href="/">← Dashboard</a>
       <div className="kp-acc-h"><Avatar src={d.user.avatar} name={d.user.username} size={56}/><div><h1>Account</h1><p className="kp-sub">เข้าสู่ระบบในชื่อ <b>{d.user.username}</b></p></div></div>
 
-      <div className="kp-sec">PROFILE</div>
+      <div className="kp-sec">Profile</div>
       <div className="kp-card kp-list">
         <div className="kp-row"><span className="kp-ic"><Icon n="user" size={16}/></span><div><b>Discord</b><small>{d.user.username}</small></div></div>
         <div className="kp-row"><span className="kp-ic"><Icon n="key" size={16}/></span><div><b>Discord ID</b><small>{d.user.id}</small></div></div>
         <div className="kp-row"><span className="kp-ic"><Icon n="bolt" size={16}/></span><div><b>สถานะคีย์</b><small>{d.key_active ? 'ใช้งานได้' : 'ยังไม่มีคีย์ใช้งาน'}</small></div></div>
       </div>
 
-      <div className="kp-sec">DEVICE & SECURITY</div>
+      <div className="kp-sec">Device & security</div>
       <div className="kp-card kp-list">
         <div className="kp-row"><span className="kp-ic"><Icon n="box" size={16}/></span>
           <div className="kp-grow1"><b>Linked PC</b><small className="mono">{linked ? short(hw.value) || 'ผูกแล้ว' : 'ยังไม่ผูกเครื่อง'}</small></div>
@@ -51,7 +51,7 @@ export default function AccountPage(){
         {msg && <div className={msg.ok ? 'kp-ok' : 'kp-err'}>{msg.ok || msg.bad}</div>}
       </div>
 
-      <div className="kp-sec">SIGN OUT</div>
+      <div className="kp-sec">Sign out</div>
       <div className="kp-card kp-list">
         <div className="kp-row"><span className="kp-ic"><Icon n="logout" size={16}/></span>
           <div className="kp-grow1"><b>Sign out</b><small>ออกจากระบบในเบราว์เซอร์นี้</small></div>
