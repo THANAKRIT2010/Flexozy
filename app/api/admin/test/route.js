@@ -8,7 +8,7 @@ import { makeBootToken } from '@/lib/bootToken';
 import { getKey, getBoundHwid, getKeyUse, hit } from '@/lib/db';
 import { kidOf, KEY_RE, keyUsable } from '@/lib/keys';
 import { allApiHosts } from '@/lib/net';
-import { sealOn } from '@/lib/seal';
+import { sealOn, doubleSeal, xorStream, STD } from '@/lib/seal';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 // เครื่องมือทดสอบจริงสำหรับแอดมิน (ทุกอย่างทำงานจริง ไม่ใช่ข้อมูลตัวอย่าง) — POST { action, ... }
@@ -22,12 +22,34 @@ const num = (v) => /^\d{1,16}$/.test(String(v || '')) ? String(v) : '0';
 const EXEC_UA = 'Roblox/WinInet', BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36', BOT_UA = 'python-requests/2.31.0';
 
 // ถอดซีลฝั่ง JS (ตรงกับตัวถอดรหัส Lua ใน lib/seal.js) — ใช้ยืนยันว่าข้อมูลที่ซีลถอดกลับได้ถูกต้อง
+// เดิมฟังก์ชันนี้ค้นหาชื่อตัวแปรตายตัว "__K"/"__D" ด้วย XOR คีย์วนแบบง่าย ๆ ซึ่งเป็นของเก่าที่ไม่ตรงกับ
+// seal() จริงมานานแล้ว (seal() สุ่มชื่อตัวแปรใหม่ทุกครั้ง + ใช้ xorshift32 + สลับตัวอักษร base64) ทำให้
+// regex ไม่เจออะไรเลย คืนค่า null เสมอ self-test เลยฟ้อง "ถอดรหัสกลับไม่ตรง" ทั้งที่ seal() เองทำงานถูกต้อง
+// แก้โดยจับรูปแบบ (structure) ของบรรทัดแทนชื่อตัวแปร — บรรทัดแรกของ seal() คือ "local <ชื่อสุ่ม>=<seed ตัวเลขล้วน>"
+// เสมอ (บรรทัดหลอกไม่มีรูปแบบนี้เป๊ะ ๆ เพราะมี operator/คำสั่งปนอยู่) และบรรทัดค่าข้อมูลคือ
+// "local <ชื่อสุ่ม>="<base64 ที่สลับตัวอักษรแล้ว>"" ซึ่งเป็นบรรทัดเดียวที่มี string literal แบบ assignment ตรง ๆ
+function unsealOnce(text){
+  const seedM = /^local \w+=(\d+)$/m.exec(text);
+  const dataM = /local \w+="([^"]*)"/.exec(text);
+  const alphaM = /string\.byte\("([^"]{64})",/.exec(text);
+  if(!seedM || !dataM || !alphaM) return null;
+  const seed = Number(seedM[1]), shuffled = dataM[1], alpha = alphaM[1];
+  const custom2std = Object.fromEntries([...alpha].map((c, i) => [c, STD[i]]));
+  let std = [...shuffled].map(c => custom2std[c] ?? c).join('');
+  while(std.length % 4) std += '='; // seal() ตัด '=' ท้าย base64 ทิ้งไว้ ต้องเติมกลับก่อน decode
+  const bytes = Buffer.from(std, 'base64');
+  const stream = xorStream(bytes.length, seed);
+  const out = Buffer.alloc(bytes.length);
+  for(let i = 0; i < bytes.length; i++) out[i] = bytes[i] ^ stream[i];
+  return out.toString('utf8');
+}
 function unseal(text){
-  const k = /local __K = "([0-9a-f]+)"/.exec(text)?.[1], d = /local __D = "([A-Za-z0-9+/=]*)"/.exec(text)?.[1];
-  if(!k || d === undefined) return null;
-  const b = Buffer.from(d, 'base64'), o = Buffer.alloc(b.length);
-  for(let i = 0; i < b.length; i++) o[i] = b[i] ^ k.charCodeAt(i % k.length) ^ (((i + 1) * 7) % 256);
-  return o.toString('utf8');
+  const once = unsealOnce(text);
+  if(once == null) return null;
+  // buildStub() ซีลซ้อน 2 ชั้นเป็นค่าเริ่มต้น (DOUBLE_SEAL) — ต้องถอดสองรอบให้ตรงกับที่ seal(seal(full)) ทำไว้
+  if(!doubleSeal()) return once;
+  const twice = unsealOnce(once);
+  return twice != null ? twice : once; // เผื่อกรณีปิด double seal ไปแล้วแต่ env ยังไม่อัปเดต ไม่ให้พังไปเลย
 }
 async function get(url, ua, extra = {}){
   const t = Date.now();

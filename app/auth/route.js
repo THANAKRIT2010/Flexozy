@@ -1,5 +1,5 @@
 import { denied, clientIp, EXEC_HEADERS } from '@/lib/vault';
-import { forbidden } from '@/lib/bots';
+import { forbidden, bannedResponse } from '@/lib/bots';
 import { authorize, autoKeyOn, autoKeyFor, hwidOk } from '@/lib/keys';
 import { hit, flag, bannedIdent, noteSeen } from '@/lib/db';
 import { banned, strike } from '@/lib/guard';
@@ -13,13 +13,13 @@ export const POST = safe(async (req) => {
   if(!isApiHost(req)) return notFound();
   const d = denied(req); if(d) return d;
   const ip = clientIp(req) || 'unknown';
-  if(await banned(req)) return forbidden(); // IP ที่ถูกแบนอัตโนมัติ (โดนปฏิเสธซ้ำ / ดึง loader รัว ๆ)
+  if(await banned(req)) return bannedResponse(); // IP ที่ถูกแบนอัตโนมัติ (โดนปฏิเสธซ้ำ / ดึง loader รัว ๆ)
   if(await hit('auth:'+ip, 60) > 30) return J({ error:'rate_limited' }, 429);
   const raw = await req.text().catch(()=>''); if(raw.length > 1024) return forbidden();
   let b; try{ b = JSON.parse(raw) }catch{ return forbidden() }
   if(!b || typeof b !== 'object') return forbidden();
   // v21: HWID / Roblox ID ที่ถูกแบน = ใช้ไม่ได้ทุกสคริปต์ และ IP ใหม่ที่เครื่องนี้ใช้ถูกแบนตาม 24 ชม.
-  if(await bannedIdent({ hwid:b.hwid, uid:b.uid })){ await flag('ban:' + ip, 86400); return forbidden(); }
+  if(await bannedIdent({ hwid:b.hwid, uid:b.uid })){ await flag('ban:' + ip, 86400); return bannedResponse(); }
   // v24: ไม่เช็ก "ไม่มีโปรไฟล์/HWID" แล้วแบนทันทีตรงนี้ — ต่างจาก /ping ตรงที่โค้ด Lua ฝั่ง /auth (lib/keyLua.js)
   // ไม่ได้รอ LocalPlayer ก่อนส่ง (uid เป็น 0 ได้ถ้าเรียกเร็วเกินไปโดยไม่ตั้งใจ) จึงเสี่ยงแบนผู้เล่นจริงผิดตัว ใช้ checkProfileOrBan ที่ /ping แทน ซึ่งปลอดภัยกว่า
   await noteSeen({ ip, src:'auth', code:String(b.scope || ''), hwid:b.hwid, uid:b.uid, un:b.un, dn:b.dn });
