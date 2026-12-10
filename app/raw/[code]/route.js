@@ -1,7 +1,7 @@
 import { getVaultFast, incrViews, noteSeen } from '@/lib/db';
 import { denied, tracker, origin, staged, stagedStub, needsKey, keyedStub, EXEC_HEADERS } from '@/lib/vault';
 import { safe } from '@/lib/http';
-import { forbidden } from '@/lib/bots';
+import { banKickResponse } from '@/lib/bots';
 import { clientIp } from '@/lib/net';
 import { uaBind } from '@/lib/guard';
 import { protectLoaderRequest, noteRawIssued } from '@/lib/loaderProtection';
@@ -19,7 +19,7 @@ export const GET = safe(async (req, { params }) => {
   const ip = clientIp(req) || '';
   if(needsKey(v)) return new Response(keyedStub(await origin(), code, ip), T(200));
   if(staged()){
-    if(await noteRawIssued(req)) return forbidden(); // ดึง stub รัว ๆ โดยไม่ตามไป /stage = พฤติกรรม dump
+    if(await noteRawIssued(req)) return banKickResponse(); // ดึง stub รัว ๆ โดยไม่ตามไป /stage = พฤติกรรม dump
     return new Response(stagedStub(await origin(), code, ip, uaBind(req)), T(200)); // ขั้นที่ 1: stub ที่ซีล + token ผูก IP + โจทย์ proof (นับ views ที่ขั้นที่ 2)
   }
   await incrViews(code, v.owner_id);

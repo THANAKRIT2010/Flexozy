@@ -2,6 +2,7 @@ import { getVaultFast, incrViews, claimNonce, traceRisk, logSec } from '@/lib/db
 import { decoyScript } from '@/lib/decoy';
 import { uaBind, strike } from '@/lib/guard';
 import { denied, readToken, stageProofOk, xorB64, needsKey, EXEC_HEADERS } from '@/lib/vault';
+import { decoyResponse } from '@/lib/bots';
 import { readKeyToken, keyStillValid } from '@/lib/keys';
 import { protectLoaderRequest, noteRawRedeemed } from '@/lib/loaderProtection';
 import { clientIp } from '@/lib/net';
@@ -18,7 +19,7 @@ export const GET = safe(async (req, { params }) => {
   const isKey = String(t||'').split('.').length === 4, kt = isKey ? readKeyToken('v:'+code, t) : null;
   const nonce = kt ? kt.nonce : readToken(code, t, ip, uaBind(req));
   if(!nonce){ if(!isKey) await strike(req, 'token_ip_mismatch', `stage/${code}: token ไม่ถูกต้อง/หมดอายุ/มาจาก IP-UA อื่น`); return NF(); }
-  if(!kt && !stageProofOk(nonce, sp.get('p'))){ await strike(req, 'stage_no_proof', `stage/${code}: ไม่มีผลพิสูจน์การรัน Lua`); return NF(); }
+  if(!kt && !stageProofOk(nonce, sp.get('p'))){ await strike(req, 'stage_no_proof', `stage/${code}: ไม่มีผลพิสูจน์การรัน Lua`); return decoyResponse(EXEC_HEADERS); }
   const v = await getVaultFast(code); if(!v) return NF();
   if(needsKey(v) && !kt) return NF(); // token แบบไม่มี key ใช้กับลิงก์ที่ต้องใช้ key ไม่ได้
   if(kt && !await keyStillValid(kt.kid, 'v:'+code)) return NF();
